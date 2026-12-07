@@ -4,7 +4,8 @@
 
 本仓库是 `device-link/v1` BLE 契约的规范来源。`protocol.yaml` 具有规范性。
 `vectors/golden.json` 包含字节级示例与有界的操作生命周期场景；两者共同参与规范化
-契约摘要。
+契约摘要。校验方式：`pip install -r requirements.txt && python3 tooling/check.py`；
+父仓通过 `python3 tests/run_python_tests.py contracts` 运行同一校验器。
 
 本 profile 与旧 Device Link profile 是彻底断代。它定义 BLE 传输以及在该传输上交
 换的 Wi-Fi 信息；不定义 Wi-Fi 重试、自动连接、持久化实现、扫描选择或回滚策略。
@@ -131,8 +132,7 @@ PERSONAL 密码包含 8..63 个可打印 ASCII 字节。扫描结果至多携带
 因此 `SET_CREDENTIALS` 既不发起连接也不改变既有链路，而 `CONNECTED` 意味着 IPv4
 可用。不存在 profile 时，`CONNECT` 与 `FORGET` 立即返回 `NOT_FOUND` 且不创建操作。
 已断开状态下执行 `DISCONNECT` 会被接纳并成功结束。因此占用的操作槽会在评估
-profile 缺失前置条件之前返回 `BUSY`。内部持久化、重试、回滚以及后续自动连接行为
-仍在本 BLE 契约之外。
+profile 缺失前置条件之前返回 `BUSY`。
 
 ## 事务与恢复
 

@@ -5,7 +5,10 @@
 This repository is the canonical source for the `device-link/v1` BLE contract.
 `protocol.yaml` is normative. `vectors/golden.json` contains byte-level examples
 and bounded operation-lifecycle scenarios; both files contribute to the
-normalized contract digest.
+normalized contract digest. Validate with
+`pip install -r requirements.txt && python3 tooling/check.py`; the parent
+repository runs the same checker via
+`python3 tests/run_python_tests.py contracts`.
 
 The profile is a clean break from previous Device Link profiles. It defines the
 BLE transport and the Wi-Fi information exchanged over that transport. It does
@@ -161,9 +164,7 @@ link, while `CONNECTED` means IPv4 is available. `CONNECT` and `FORGET` return
 immediate `NOT_FOUND` without creating an operation when no profile exists.
 `DISCONNECT` while already disconnected is accepted and completes
 successfully. An occupied operation slot therefore returns `BUSY` before a
-missing-profile precondition is evaluated. Internal persistence, retry,
-rollback, and later automatic connection behavior remain outside the BLE
-contract.
+missing-profile precondition is evaluated.
 
 ## Transactions and recovery
 
