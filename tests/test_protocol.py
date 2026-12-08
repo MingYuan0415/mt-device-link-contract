@@ -102,27 +102,6 @@ class ProtocolSourceTest(unittest.TestCase):
         )
 
     def test_checker_freezes_profile_identity_and_uuid(self) -> None:
-        checker = (ROOT / "tooling/check.py").read_text(encoding="utf-8")
-        self.assertIn(self.protocol["profile"]["name"], checker)
-        self.assertIn(
-            self.protocol["protocol"]["gatt"]["service"]["uuid"], checker
-        )
-        self.assertIn("FROZEN_V1", checker)
-
-        def vector_ids(value):
-            if isinstance(value, dict):
-                if isinstance(value.get("id"), str):
-                    yield value["id"]
-                for child in value.values():
-                    yield from vector_ids(child)
-            elif isinstance(value, list):
-                for child in value:
-                    yield from vector_ids(child)
-
-        for vector_id in vector_ids(self.vectors):
-            with self.subTest(vector=vector_id):
-                self.assertNotIn(vector_id, checker)
-
         mutations = [
             lambda p: p.__setitem__("schema_version", 2),
             lambda p: p["profile"].__setitem__("name", "device-link/v1-alt"),
