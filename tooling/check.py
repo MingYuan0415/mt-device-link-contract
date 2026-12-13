@@ -27,13 +27,13 @@ FROZEN_V1 = {
     "profile": {
         "name": "device-link/v1",
         "schema_format": "fixed-binary/1",
-        "version": "1.0.0",
+        "version": "1.1.0",
         "release_state": "freeze_candidate",
     },
     "protocol": {
         "name": "device-link",
         "major": 1,
-        "minor": 0,
+        "minor": 1,
         "byte_order": "little",
     },
     "gatt": {
@@ -126,6 +126,7 @@ FROZEN_V1 = {
         "GET_INFO": 1, "GET_STATUS": 2, "SCAN": 3,
         "SET_CREDENTIALS": 4, "CONNECT": 5, "DISCONNECT": 6,
         "FORGET": 7, "GET_OPERATION": 8, "ACK_OPERATION": 9,
+        "SET_WEATHER_LOCATION": 10, "CLEAR_WEATHER_LOCATION": 11,
     },
     "events": {"WIFI_STATUS": 1, "SCAN_COMPLETE": 2,
                "OPERATION_COMPLETE": 3},
@@ -162,6 +163,7 @@ WIRE_RULE_KEYS = {
     "response", "text", "wifi_status", "scan_result", "operation_result",
     "operation_record", "operation_lifecycle", "sequencing",
 }
+WEATHER_COMMANDS = {"SET_WEATHER_LOCATION", "CLEAR_WEATHER_LOCATION"}
 COMMAND_ADMISSION_STATUSES = {
     "OK", "ACCEPTED", "INVALID_ARGUMENT", "BUSY", "NOT_FOUND",
     "MTU_TOO_SMALL", "INTERNAL",
@@ -365,7 +367,7 @@ def _validate_number_registry(value: Any, label: str) -> dict[str, int]:
 
 def _validate_wire_types(value: Any) -> dict[str, Any]:
     definitions = _named_mapping(value, "wire_types")
-    required = {"u8", "u16", "u32", "i8", "bool", "enum_u8",
+    required = {"u8", "u16", "u32", "i8", "i16", "bool", "enum_u8",
                 "bytes_u8", "repeated"}
     require(set(definitions) == required, "WIRE_TYPE",
             "wire type set is incomplete or unsupported")
@@ -374,6 +376,8 @@ def _validate_wire_types(value: Any) -> dict[str, Any]:
         "u16": {"size_bytes": 2, "encoding": "unsigned",
                 "byte_order": "little"},
         "u32": {"size_bytes": 4, "encoding": "unsigned",
+                "byte_order": "little"},
+        "i16": {"size_bytes": 2, "encoding": "twos_complement",
                 "byte_order": "little"},
         "i8": {"size_bytes": 1, "encoding": "twos_complement"},
         "bool": {"size_bytes": 1, "false_value": 0, "true_value": 1},
@@ -399,7 +403,7 @@ def _field_keys(wire: Any, label: str) -> tuple[set[str], set[str]]:
         return required, set()
     if wire == "enum_u8":
         return required | {"enum"}, set()
-    if wire == "i8":
+    if wire in {"i8", "i16"}:
         return required | {"min", "max"}, set()
     if wire == "bytes_u8":
         return required | {"min_bytes", "max_bytes"}, {
@@ -431,9 +435,10 @@ def _validate_fields(fields: Any, enums: dict[str, Any],
             enum_name = _string(field["enum"], f"{field_label}.enum")
             require(enum_name in enums, "ENUM",
                     f"{field_label} references unknown enum {enum_name}")
-        elif wire == "i8":
-            minimum = _integer(field["min"], f"{field_label}.min", -128, 127)
-            maximum = _integer(field["max"], f"{field_label}.max", -128, 127)
+        elif wire in {"i8", "i16"}:
+            bound = 128 if wire == "i8" else 32768
+            minimum = _integer(field["min"], f"{field_label}.min", -bound, bound - 1)
+            maximum = _integer(field["max"], f"{field_label}.max", -bound, bound - 1)
             require(minimum <= maximum, "VALUE",
                     f"{field_label} bounds are reversed")
         elif wire == "bytes_u8":
@@ -478,7 +483,7 @@ def _fields_max_size(fields: list[dict[str, Any]], types: dict[str, Any],
         wire = field["wire"]
         if wire in {"u8", "i8", "bool", "enum_u8"}:
             size += 1
-        elif wire == "u16":
+        elif wire in {"u16", "i16"}:
             size += 2
         elif wire == "u32":
             size += 4
@@ -681,7 +686,7 @@ def _validate_security(value: Any) -> dict[str, Any]:
             "ble_le_secure_connections", "SECURITY",
             "transport must use LE Secure Connections")
     require(_boolean(security["sc_only"], "security.sc_only"), "SECURITY",
-            "legacy pairing must be disabled")
+            "pairing requires Secure Connections")
     require(_boolean(security["mitm"], "security.mitm"), "SECURITY",
             "credential transport requires MITM protection")
     require(_boolean(security["bonding"], "security.bonding"), "SECURITY",
@@ -1033,8 +1038,20 @@ def _validate_commands(protocol: dict[str, Any], types: dict[str, Any],
                 f"{name} allowed statuses contain duplicates")
         require(all(status in statuses for status in allowed), "STATUS",
                 f"{name} references an unknown status")
-        require(set(allowed) <= COMMAND_ADMISSION_STATUSES, "STATUS",
-                f"{name} allows an undefined admission status")
+        if name in WEATHER_COMMANDS:
+            coordinates = [
+                {"name": "latitude_e2", "wire": "i16", "min": -9000, "max": 9000},
+                {"name": "longitude_e2", "wire": "i16", "min": -18000, "max": 18000},
+            ]
+            expected = coordinates if name == "SET_WEATHER_LOCATION" else []
+            require(request == expected and not response and not asynchronous and
+                    command["requires_full_mtu"], "VALUE", f"invalid {name} layout")
+            require(set(allowed) == {"OK", "INVALID_ARGUMENT", "UNAVAILABLE",
+                                     "STORAGE", "MTU_TOO_SMALL", "INTERNAL"},
+                    "STATUS", f"invalid {name} statuses")
+        else:
+            require(set(allowed) <= COMMAND_ADMISSION_STATUSES, "STATUS",
+                    f"{name} allows an undefined admission status")
         success = (success_rules["asynchronous_success_status"] if asynchronous
                    else success_rules["synchronous_success_status"])
         require(success in allowed, "STATUS",
@@ -1530,7 +1547,7 @@ def _validate_wire_rules(protocol: dict[str, Any], statuses: dict[str, int],
                          if not item["asynchronous"]}
     require(set(transport["operation_slot_queries"]) == read_queries and
             set(transport["operation_slot_controls"]) == control_commands and
-            read_queries | control_commands == synchronous_names,
+            read_queries | control_commands | WEATHER_COMMANDS == synchronous_names,
             "OPERATION",
             "operation slot query/control groups are inconsistent")
     require(transport["operation_slot_commands"] == accepted and
@@ -1758,10 +1775,13 @@ def _decode_fields(protocol: dict[str, Any], fields: list[dict[str, Any]],
                 if field.get("nonzero", False):
                     require(number != 0, "VALUE", f"{field_label} must be nonzero")
                 values[name] = number
-        elif wire in {"u16", "u32"}:
-            count = 2 if wire == "u16" else 4
+        elif wire in {"u16", "u32", "i16"}:
+            count = 4 if wire == "u32" else 2
             raw, offset = _read(data, offset, count, field_label)
-            number = int.from_bytes(raw, "little")
+            number = int.from_bytes(raw, "little", signed=wire == "i16")
+            if wire == "i16":
+                require(field["min"] <= number <= field["max"], "VALUE",
+                        f"{field_label} is out of range")
             if field.get("nonzero", False):
                 require(number != 0, "VALUE", f"{field_label} must be nonzero")
             values[name] = number

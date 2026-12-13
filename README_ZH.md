@@ -7,8 +7,7 @@
 契约摘要。校验方式：`pip install -r requirements.txt && python3 tooling/check.py`；
 父仓通过 `python3 tests/run_python_tests.py contracts` 运行同一校验器。
 
-本 profile 与旧 Device Link profile 是彻底断代。它定义 BLE 传输以及在该传输上交
-换的 Wi-Fi 信息；不定义 Wi-Fi 重试、自动连接、持久化实现、扫描选择或回滚策略。
+本契约定义 BLE 传输、Wi-Fi 配置和天气位置同步。
 
 ## GATT 与服务发现
 
@@ -88,13 +87,17 @@ ID 为零或头部被截断则以 ATT `0x13` 拒绝。普通非成功命令响�
 | 7 | `FORGET` | `operation_id` |
 | 8 | `GET_OPERATION` | 当前活动或保留的终态记录 |
 | 9 | `ACK_OPERATION` | 清除匹配的保留终态记录 |
+| 10 | `SET_WEATHER_LOCATION` | 持久保存天气坐标 |
+| 11 | `CLEAR_WEATHER_LOCATION` | 清除天气坐标 |
 
 已接纳的异步命令返回 `operation_id`。匹配的终态事件至多发送一次；若客户端先行 ACK，
 或 ACCEPTED indication 在断开时被丢弃，则不发送该事件。
 
-命令状态码 `UNAVAILABLE` 与 `STORAGE` 保留各自数值，但不是接纳结果。`UNAVAILABLE`
-是一个 `wifi_state`。`STORAGE` 是一个 `wifi_failure`，并且对 `SET_CREDENTIALS` 与
-`FORGET` 是终态失败。
+天气位置命令同步返回，独立于 Wi-Fi 操作槽。设置请求依次发送 WGS84 纬度和经度，
+各为有符号小端 `i16`，单位为 0.01 度，范围分别为 ±9000 和 ±18000，零值合法。
+清除请求为空，可重复执行。设备持久保存位置直至更新、清除、解绑或恢复出厂。
+两条命令的响应载荷均为空。`OK` 表示存储已完成，天气刷新异步进行。
+服务不可用返回 `UNAVAILABLE`，持久化失败返回 `STORAGE`。
 
 事件为：
 

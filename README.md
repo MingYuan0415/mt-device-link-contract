@@ -10,10 +10,7 @@ normalized contract digest. Validate with
 repository runs the same checker via
 `python3 tests/run_python_tests.py contracts`.
 
-The profile is a clean break from previous Device Link profiles. It defines the
-BLE transport and the Wi-Fi information exchanged over that transport. It does
-not define Wi-Fi retry, automatic connection, persistence implementation, scan
-selection, or rollback policy.
+This profile defines BLE transport, Wi-Fi provisioning and weather location sharing.
 
 ## GATT and discovery
 
@@ -111,14 +108,20 @@ ATT `0x13` instead. Ordinary non-success command responses have no payload.
 | 7 | `FORGET` | `operation_id` |
 | 8 | `GET_OPERATION` | The current active or retained terminal record |
 | 9 | `ACK_OPERATION` | Clears the matching retained terminal record |
+| 10 | `SET_WEATHER_LOCATION` | Persists the weather coordinates |
+| 11 | `CLEAR_WEATHER_LOCATION` | Clears the weather coordinates |
 
 Accepted asynchronous commands return `operation_id`. The matching terminal
 event is sent at most once and is omitted if the client ACKs first or if the
 ACCEPTED indication was discarded on disconnect.
 
-Command status codes `UNAVAILABLE` and `STORAGE` keep their numeric values but
-are not admission results. `UNAVAILABLE` is a `wifi_state`. `STORAGE` is a
-`wifi_failure` and a terminal failure for `SET_CREDENTIALS` and `FORGET`.
+Weather commands are synchronous and independent of the Wi-Fi operation slot.
+SET carries WGS84 latitude then longitude as signed little-endian `i16` values
+in hundredths of a degree, within ±9000 and ±18000 respectively. Zero is valid.
+CLEAR takes no payload and is idempotent. Coordinates persist until updated,
+cleared, unpaired or factory reset. Both responses have empty payloads.
+`OK` confirms durable storage. Weather refresh runs asynchronously.
+`UNAVAILABLE` indicates service unavailability and `STORAGE` a persistence failure.
 
 The events are:
 

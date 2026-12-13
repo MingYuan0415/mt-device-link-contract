@@ -72,7 +72,7 @@
         "name": "GET_INFO",
         "request_id": 1,
         "status": "OK",
-        "hex": "810100010002030401f201"
+        "hex": "810100010102030401f201"
       },
       {
         "id": "get-status-response",
@@ -199,8 +199,8 @@
         "kind": "application_error",
         "request_id": 43,
         "status": "UNSUPPORTED",
-        "offending_opcode": 10,
-        "hex": "802b080a"
+        "offending_opcode": 12,
+        "hex": "802b080c"
       },
       {
         "id": "wifi-status-connected",
@@ -261,6 +261,52 @@
         "kind": "event",
         "name": "OPERATION_COMPLETE",
         "hex": "f003090000000501"
+      },
+      {
+        "id": "set-weather-location-request",
+        "kind": "request",
+        "name": "SET_WEATHER_LOCATION",
+        "request_id": 20,
+        "hex": "0a14330c8dd0"
+      },
+      {
+        "id": "set-weather-location-response",
+        "kind": "response",
+        "name": "SET_WEATHER_LOCATION",
+        "request_id": 20,
+        "status": "OK",
+        "hex": "8a1400"
+      },
+      {
+        "id": "set-weather-location-storage",
+        "kind": "response",
+        "name": "SET_WEATHER_LOCATION",
+        "request_id": 20,
+        "status": "STORAGE",
+        "hex": "8a1406"
+      },
+      {
+        "id": "clear-weather-location-request",
+        "kind": "request",
+        "name": "CLEAR_WEATHER_LOCATION",
+        "request_id": 21,
+        "hex": "0b15"
+      },
+      {
+        "id": "clear-weather-location-response",
+        "kind": "response",
+        "name": "CLEAR_WEATHER_LOCATION",
+        "request_id": 21,
+        "status": "OK",
+        "hex": "8b1500"
+      },
+      {
+        "id": "clear-weather-location-storage",
+        "kind": "response",
+        "name": "CLEAR_WEATHER_LOCATION",
+        "request_id": 21,
+        "status": "STORAGE",
+        "hex": "8b1506"
       }
     ],
     "invalid": [
@@ -337,7 +383,7 @@
         "name": "GET_INFO",
         "request_id": 1,
         "status": "OK",
-        "hex": "820100010002030401f201",
+        "hex": "820100010102030401f201",
         "expected_error": "MESSAGE"
       },
       {
@@ -480,6 +526,22 @@
         "request_id": 1,
         "hex": "010100",
         "expected_error": "LENGTH"
+      },
+      {
+        "id": "weather-invalid-latitude",
+        "kind": "request",
+        "name": "SET_WEATHER_LOCATION",
+        "request_id": 20,
+        "hex": "0a1429230000",
+        "expected_error": "VALUE"
+      },
+      {
+        "id": "weather-invalid-longitude",
+        "kind": "request",
+        "name": "SET_WEATHER_LOCATION",
+        "request_id": 20,
+        "hex": "0a140000afb9",
+        "expected_error": "VALUE"
       }
     ]
   },
@@ -610,7 +672,7 @@
     },
     {
       "id": "unknown-opcode",
-      "opcode": 10,
+      "opcode": 12,
       "request_id": 10,
       "att_mtu": 23,
       "att_value_length": 2,
@@ -753,6 +815,62 @@
       "indication_outstanding": false,
       "payload_valid": true,
       "slot_occupied": false,
+      "expect": "ADMITTED"
+    },
+    {
+      "id": "set-weather-location-low-mtu",
+      "opcode": 10,
+      "request_id": 20,
+      "att_mtu": 23,
+      "att_value_length": 6,
+      "encrypted": true,
+      "authenticated": true,
+      "subscription_enabled": true,
+      "indication_outstanding": false,
+      "payload_valid": true,
+      "slot_occupied": true,
+      "expect": "APP:MTU_TOO_SMALL"
+    },
+    {
+      "id": "set-weather-location-occupied",
+      "opcode": 10,
+      "request_id": 20,
+      "att_mtu": 498,
+      "att_value_length": 6,
+      "encrypted": true,
+      "authenticated": true,
+      "subscription_enabled": true,
+      "indication_outstanding": false,
+      "payload_valid": true,
+      "slot_occupied": true,
+      "expect": "ADMITTED"
+    },
+    {
+      "id": "clear-weather-location-low-mtu",
+      "opcode": 11,
+      "request_id": 21,
+      "att_mtu": 23,
+      "att_value_length": 2,
+      "encrypted": true,
+      "authenticated": true,
+      "subscription_enabled": true,
+      "indication_outstanding": false,
+      "payload_valid": true,
+      "slot_occupied": true,
+      "expect": "APP:MTU_TOO_SMALL"
+    },
+    {
+      "id": "clear-weather-location-occupied",
+      "opcode": 11,
+      "request_id": 21,
+      "att_mtu": 498,
+      "att_value_length": 2,
+      "encrypted": true,
+      "authenticated": true,
+      "subscription_enabled": true,
+      "indication_outstanding": false,
+      "payload_valid": true,
+      "slot_occupied": true,
       "expect": "ADMITTED"
     }
   ],
@@ -930,7 +1048,7 @@
             "rssi_dbm": -31
           },
           {
-            "ssid": "legacy",
+            "ssid": "Guest",
             "security": "WEP",
             "rssi_dbm": -75
           },

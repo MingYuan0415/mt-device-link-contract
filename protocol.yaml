@@ -3,13 +3,13 @@ schema_version: 1
 profile:
   name: device-link/v1
   schema_format: fixed-binary/1
-  version: 1.0.0
+  version: 1.1.0
   release_state: freeze_candidate
 
 protocol:
   name: device-link
   major: 1
-  minor: 0
+  minor: 1
   byte_order: little
 
   gatt:
@@ -176,6 +176,10 @@ wire_types:
   i8:
     size_bytes: 1
     encoding: twos_complement
+  i16:
+    size_bytes: 2
+    encoding: twos_complement
+    byte_order: little
   bool:
     size_bytes: 1
     false_value: 0
@@ -374,6 +378,26 @@ commands:
     asynchronous: false
     completion_event: null
     allowed_statuses: [OK, INVALID_ARGUMENT, BUSY, NOT_FOUND, MTU_TOO_SMALL, INTERNAL]
+    requires_full_mtu: true
+
+  - id: 10
+    name: SET_WEATHER_LOCATION
+    request:
+      - {name: latitude_e2, wire: i16, min: -9000, max: 9000}
+      - {name: longitude_e2, wire: i16, min: -18000, max: 18000}
+    response: []
+    asynchronous: false
+    completion_event: null
+    allowed_statuses: [OK, INVALID_ARGUMENT, UNAVAILABLE, STORAGE, MTU_TOO_SMALL, INTERNAL]
+    requires_full_mtu: true
+
+  - id: 11
+    name: CLEAR_WEATHER_LOCATION
+    request: []
+    response: []
+    asynchronous: false
+    completion_event: null
+    allowed_statuses: [OK, INVALID_ARGUMENT, UNAVAILABLE, STORAGE, MTU_TOO_SMALL, INTERNAL]
     requires_full_mtu: true
 
 events:

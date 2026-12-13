@@ -62,7 +62,7 @@ class ProtocolSourceTest(unittest.TestCase):
     def test_version_file_requires_one_newline(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "VERSION"
-            path.write_text("1.0.0", encoding="ascii")
+            path.write_text("1.1.0", encoding="ascii")
             self.assertEqual(
                 contract_error_code(validate_version, self.protocol, path),
                 "VERSION",
@@ -105,7 +105,7 @@ class ProtocolSourceTest(unittest.TestCase):
         mutations = [
             lambda p: p.__setitem__("schema_version", 2),
             lambda p: p["profile"].__setitem__("name", "device-link/v1-alt"),
-            lambda p: p["profile"].__setitem__("version", "1.0.1"),
+            lambda p: p["profile"].__setitem__("version", "1.1.1"),
             lambda p: p["protocol"]["gatt"]["service"].__setitem__(
                 "uuid", "8f2a8c10-65f6-4f44-9c04-9c4c2f7b6a32"
             ),
@@ -142,7 +142,7 @@ class ProtocolSourceTest(unittest.TestCase):
                 )
 
         candidate = copy.deepcopy(self.protocol)
-        candidate["profile"]["version"] = "1.0.1"
+        candidate["profile"]["version"] = "1.1.1"
         with self.assertRaises(ContractError) as context:
             validate_protocol(candidate)
         self.assertIn("new profile/version", str(context.exception))
@@ -206,7 +206,7 @@ class SecurityAndTransportTest(unittest.TestCase):
                 "encryption_key_bytes", 15
             ),
             lambda p: p["protocol"]["security"].__setitem__(
-                "bond_replacement", "remote_transaction"
+                "bond_replacement", "invalid"
             ),
             lambda p: p["protocol"]["gatt"]["characteristics"][
                 "command_rx"
@@ -216,48 +216,18 @@ class SecurityAndTransportTest(unittest.TestCase):
             with self.subTest(mutation=mutation):
                 self.assert_mutation_fails(mutation, "SECURITY")
 
-    def test_removed_bond_transaction_fields_are_rejected(self) -> None:
-        removed = {
-            "bond_replacement_commit": "after_all_requirements",
-            "bond_replacement_commit_requires": [],
-            "bond_replacement_candidate": "temporary",
-            "bond_replacement_candidate_counts_toward_persistent_limit": False,
-            "bond_replacement_failure_retains_old": True,
-            "bond_replacement_precommit_power_loss_retains_old": True,
-        }
-        for key, value in removed.items():
+    def test_unknown_fields_are_rejected(self) -> None:
+        for section in ("security", "transport", "att_errors"):
             candidate = copy.deepcopy(self.protocol)
-            candidate["protocol"]["security"][key] = value
-            with self.subTest(key=key):
-                self.assertEqual(
-                    contract_error_code(validate_protocol, candidate),
-                    "UNKNOWN_FIELD",
-                )
-
-        candidate = copy.deepcopy(self.protocol)
-        candidate["protocol"]["transport"]["l2cap_pdu_bytes"] = 502
-        self.assertEqual(contract_error_code(validate_protocol, candidate),
-                         "UNKNOWN_FIELD")
-
-        candidate = copy.deepcopy(self.protocol)
-        candidate["protocol"]["att_errors"][
-            "cccd_improperly_configured"
-        ] = 0xfd
-        self.assertEqual(contract_error_code(validate_protocol, candidate),
-                         "UNKNOWN_FIELD")
-
-        candidate = copy.deepcopy(self.protocol)
-        candidate["protocol"]["att_errors"][
-            "procedure_already_in_progress"
-        ] = 0xfe
-        self.assertEqual(contract_error_code(validate_protocol, candidate),
-                         "UNKNOWN_FIELD")
+            candidate["protocol"][section]["unexpected_field"] = True
+            with self.subTest(section=section):
+                self.assertEqual(contract_error_code(validate_protocol, candidate),
+                                 "UNKNOWN_FIELD")
 
     def test_mtu_math_and_att_boundaries(self) -> None:
         transport = self.protocol["protocol"]["transport"]
         self.assertEqual(transport["required_att_mtu"], 498)
         self.assertEqual(transport["maximum_att_value_bytes"], 495)
-        self.assertNotIn("l2cap_pdu_bytes", transport)
         validate_att_value_length(self.protocol, 495)
         self.assertEqual(
             contract_error_code(validate_att_value_length,
@@ -437,7 +407,9 @@ class ContractBoundaryTest(unittest.TestCase):
     def test_admission_statuses_are_limited_to_defined_gates(self) -> None:
         for command in self.protocol["commands"]:
             with self.subTest(command=command["name"]):
-                self.assertNotIn("UNAVAILABLE", command["allowed_statuses"])
+                weather = command["name"] in {"SET_WEATHER_LOCATION", "CLEAR_WEATHER_LOCATION"}
+                for status in ("UNAVAILABLE", "STORAGE"):
+                    self.assertEqual(status in command["allowed_statuses"], weather)
         connect = next(item for item in self.protocol["commands"]
                        if item["name"] == "CONNECT")
         self.assertNotIn("STORAGE", connect["allowed_statuses"])
@@ -1057,7 +1029,7 @@ class VectorTest(unittest.TestCase):
         scan_case = next(item for item in candidate["wifi_cases"]
                          if item["case"] == "scan_filtering_under_limit")
         scan_case["expect"]["filtered_records"].append({
-            "ssid": "legacy", "security": "OPEN", "rssi_dbm": -75,
+            "ssid": "Guest", "security": "OPEN", "rssi_dbm": -75,
         })
         scan_case["expect"]["count"] += 1
         self.assertEqual(
