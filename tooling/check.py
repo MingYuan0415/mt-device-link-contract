@@ -3083,17 +3083,27 @@ def normalized_digest(protocol: dict[str, Any],
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate Device Link contract")
     parser.add_argument("--print-digest", action="store_true")
-    parser.add_argument("--protocol", type=Path, default=PROTOCOL_PATH)
-    parser.add_argument("--vectors", type=Path, default=VECTORS_PATH)
+    parser.add_argument("--profile", choices=("control", "stream", "file"), default="control")
+    parser.add_argument("--protocol", type=Path)
+    parser.add_argument("--vectors", type=Path)
     args = parser.parse_args(argv)
     try:
-        protocol = load_protocol(args.protocol)
-        vectors = load_vectors(args.vectors)
-        validate_protocol(protocol)
-        validate_version(protocol, args.protocol.parent / "VERSION")
-        validate_vectors(protocol, vectors)
+        root = ROOT if args.profile == "control" else ROOT / args.profile
+        protocol_path = args.protocol or root / "protocol.yaml"
+        protocol = load_protocol(protocol_path)
+        vectors = load_vectors(args.vectors or root / "vectors" / "golden.json")
+        if args.profile == "control":
+            validate_protocol(protocol)
+            validate_version(protocol, protocol_path.parent / "VERSION")
+            validate_vectors(protocol, vectors)
+        else:
+            if __package__:
+                from .data_profiles import validate
+            else:
+                from data_profiles import validate
+            validate(args.profile, protocol, vectors)
         digest = normalized_digest(protocol, vectors)
-    except ContractError as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         print(exc, file=sys.stderr)
         return 1
     if args.print_digest:

@@ -9,6 +9,22 @@
 
 本契约定义 BLE 传输、Wi-Fi 配置和天气位置同步。
 
+## 可选数据协议
+
+控制协议独立维护版本与摘要。[Stream v1](stream/protocol.yaml) 通过单独的认证 GATT 服务
+发现 CoC 参数和报告接收进度。每次打开通道选择一种业务并获取持久绑定标识和通道标识。
+手机每读取 64 KiB 报告一次进度，设备将未读数据限制在 128 KiB 以内。[File v1](file/protocol.yaml)
+每条通道执行一次事务，通过字节计数、SHA-256 和持久化检查点支持校验与续传。
+[Stream 向量](stream/vectors/golden.json)和[文件向量](file/vectors/golden.json)均覆盖无效输入。
+在当前目录运行以下命令分别校验各协议。
+
+```sh
+python3 tooling/check.py --profile control
+python3 tooling/check.py --profile stream
+python3 tooling/check.py --profile file
+python3 -m unittest discover -s tests
+```
+
 ## GATT 与服务发现
 
 该 profile 使用一个服务与两个已认证加密特征：

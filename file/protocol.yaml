@@ -1,0 +1,72 @@
+profile: device-link-file/v1
+version: 1
+stream_purpose: 1
+byte_order: little
+transaction: One request per stream, closed by the phone after the final response.
+frame: [length:u16, opcode:u8, payload:bytes]
+length: {includes: opcode_and_payload, min: 1, max: 4097}
+max_entries: 16
+checkpoint_bytes: 262144
+preparation: {interval_ms: 15000, checkpoint_offset: 0}
+types:
+  path: u16 byte count then strict UTF-8 SD-relative path. Empty is root for LIST. Reject control characters, empty components, absolute or dot paths, backslashes, trailing spaces or dots and unrepresentable FatFs names. MTXFER at the root is reserved for transfer state.
+  max_component_bytes: 255
+  max_relative_bytes: 1023
+  id: 16 opaque bytes. Scoped to the authenticated persistent binding.
+  sha256: 32 raw bytes. The empty prefix uses SHA-256 of zero bytes.
+  cursor: [generation:u32, revision:u32, offset:u64, pass:u8]
+  pass: {end_or_first: 0, directories: 1, files: 2}
+  kind: {file: 0, directory: 1}
+  entry: [kind:u8, size:u64, modified_epoch_seconds:u32, name:path]
+  transfer: [id:id, path:path, generation:u32, revision:u32, resume:u8, size:u64, digest:sha256, offset:u64, prefix:sha256]
+opcodes:
+  LIST: 1
+  STAT: 2
+  PUT: 3
+  GET: 4
+  READY: 5
+  DATA: 6
+  CHECKPOINT: 7
+  FINISH: 8
+  COMPLETE: 9
+  CANCEL: 10
+  ERROR: 11
+messages:
+  list_request: [path:path, cursor:cursor]
+  list_response: [next:cursor, total:u64, free:u64, count:u8]
+  stat_request: [path:path]
+  stat_response: [entry:entry]
+  put_request: [source:transfer]
+  get_request: [source:transfer]
+  ready: [size:u64, offset:u64, digest:sha256, prefix:sha256, actual_path:path]
+  data: [content:bytes]
+  checkpoint: [offset:u64]
+  finish: [digest:sha256]
+  complete: [actual_path:path]
+  cancel_request: [id:id, path:path]
+  cancel_response: []
+  error: [reason:u8]
+errors:
+  invalid: 1
+  unavailable: 2
+  busy: 3
+  stale: 4
+  not_found: 5
+  no_space: 6
+  io: 7
+  integrity: 8
+  denied: 9
+  too_large: 10
+  cancelled: 11
+  out_of_memory: 12
+rules:
+  - First LIST uses a zero cursor. Each LIST response includes the current generation and revision even on its last page, followed by count STAT responses. A zero total means capacity unavailable. Unknown mtime is zero.
+  - Initial PUT and GET carry the generation and revision from LIST. PUT supplies source size and SHA-256, GET supplies selected file size and 32 zero digest bytes. Both start with zero offset and empty-prefix SHA-256.
+  - Resume PUT repeats its source identity. The receiver returns its verified durable offset and prefix digest in READY. A lost READY can be retried with the same ID. A committed PUT returns COMPLETE directly. Keep existing names by adding " (n)" before the extension.
+  - Resume GET supplies size, digest, saved offset and prefix digest. The source verifies them and returns READY. A reconnect validates the binding and content again independently of boot-scoped mount generation.
+  - Reserve CHECKPOINT(0) for preparation. While actively hashing a file or prefix, send it every 15 seconds to keep the stream alive. The device may send it before READY or a recovered COMPLETE. The phone may send it after PUT READY before DATA or FINISH. It neither advances the durable offset nor acknowledges DATA.
+  - Stream one or more bytes per DATA up to 4096 bytes. Stop at every 262144-byte boundary including exact EOF multiples. The receiver syncs storage and returns CHECKPOINT before more DATA or FINISH. Zero-byte files proceed directly to FINISH.
+  - The sender sends FINISH with the full digest. The receiver verifies length, advertised and actual digest, commits and replies COMPLETE. The phone publishes downloads under Download/MicroTech after validation. Download COMPLETE echoes the device path.
+  - An interrupted stream preserves receiver progress. Pause closes the stream. Before releasing a valid volume the receiver syncs complete DATA frames, so READY can also start between periodic checkpoints. The next checkpoint is still aligned to the start of the file.
+  - To cancel a PUT, close and issue a fresh CANCEL with the original ID and requested path. Reply with empty CANCEL for an absent or removed partial, or COMPLETE if already committed. GET cancellation removes phone staging.
+  - ERROR terminates the transaction. Check sizes and flags before allocating, and reject truncated or trailing fields. File operations are scoped to the SD volume.

@@ -12,6 +12,24 @@ repository runs the same checker via
 
 This profile defines BLE transport, Wi-Fi provisioning and weather location sharing.
 
+## Optional data profiles
+
+The control profile retains its own version and digest. [Stream v1](stream/protocol.yaml)
+adds a separate authenticated GATT service for CoC discovery and receive progress.
+Each channel selects one purpose and returns a persistent binding ID and a channel ID.
+The phone reports reads every 64 KiB so the device can bound unconsumed data to 128 KiB.
+[File v1](file/protocol.yaml) uses one
+transaction per channel with byte counts, SHA-256 and durable checkpoints.
+The [Stream vectors](stream/vectors/golden.json) and [File vectors](file/vectors/golden.json)
+include invalid input. Validate each profile from this directory.
+
+```sh
+python3 tooling/check.py --profile control
+python3 tooling/check.py --profile stream
+python3 tooling/check.py --profile file
+python3 -m unittest discover -s tests
+```
+
 ## GATT and discovery
 
 The profile uses one service and two authenticated encrypted characteristics:
