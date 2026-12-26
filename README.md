@@ -20,6 +20,10 @@ Each channel selects one purpose and returns a persistent binding ID and a chann
 The phone reports reads every 64 KiB so the device can bound unconsumed data to 128 KiB.
 [File v1](file/protocol.yaml) uses one
 transaction per channel with byte counts, SHA-256 and durable checkpoints.
+[Network v1](network/protocol.yaml) multiplexes TCP streams to public DNS names on
+port 443. The phone resolves each name and opens the socket. The device terminates
+TLS and validates the server. [Network vectors](network/vectors/golden.json)
+cover the authenticated control characteristic and framed streams.
 The [Stream vectors](stream/vectors/golden.json) and [File vectors](file/vectors/golden.json)
 include invalid input. Validate each profile from this directory.
 
@@ -27,6 +31,7 @@ include invalid input. Validate each profile from this directory.
 python3 tooling/check.py --profile control
 python3 tooling/check.py --profile stream
 python3 tooling/check.py --profile file
+python3 tooling/check.py --profile network
 python3 -m unittest discover -s tests
 ```
 

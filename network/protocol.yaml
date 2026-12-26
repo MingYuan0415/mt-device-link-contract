@@ -1,0 +1,46 @@
+profile: device-link-network/v1
+version: 1
+byte_order: little
+stream_purpose: 4
+control:
+  characteristic: 8f2a8c23-65f6-4f44-9c04-9c4c2f7b6a31
+  security: bonded_authenticated_encrypted_le_sc_16_byte_key
+  properties: [read, write_request, notify]
+  snapshot: [version:u8, binding_id:bytes16, generation:u32, request_id:u32, route:u8, flags:u8]
+  route: {offline: 0, wifi: 1, phone: 2}
+  snapshot_flags: {active: 1, playback: 2}
+  write: [opcode:u8, generation:u32, payload:bytes]
+  opcodes: {NET_STATE: 1, NET_REJECT: 2, TIME_SYNC: 3, DIAGNOSTIC: 126}
+  state: [binding_id:bytes16, flags:u8]
+  state_flags: {available: 1, metered: 2}
+  reject: [request_id:u32, reason:u8]
+  time: [utc_epoch_ms:u64]
+  diagnostic: [test_id:u8, param:u32]
+  rules:
+    - Subscribe after authentication, then read the latest snapshot. The binding matches Stream OPEN. The nonzero generation belongs to the current ACL.
+    - The phone publishes its effective network policy after synchronization. A zero state or lost authorization closes all phone connections. Metered is valid only with available.
+    - A nonzero request_id asks the phone to open a NETWORK stream. Coalesce identical requests. Retry a pending notification after 750 ms within the caller deadline.
+    - Clear the pending request when accepted, rejected, cancelled or expired. Ignore obsolete rejections. Use NET_REJECT if the phone cannot serve the request.
+    - Reject writes outside the active generation. TIME_SYNC and DIAGNOSTIC require sharing. Only diagnostic firmware accepts DIAGNOSTIC.
+frame: [type:u8, flags:u8, connection_id:u16, length:u16, payload:bytes]
+max_payload: 4096
+window: {initial_bytes: 16384, step_bytes: 4096}
+idle_release_ms: 10000
+opcodes: {CONNECT: 1, CONNECTED: 2, DATA: 3, WINDOW_UPDATE: 4, FIN: 5, RESET: 6, ERROR: 7}
+errors: {invalid: 1, denied: 2, offline: 3, dns: 4, connect: 5, timeout: 6, busy: 7, io: 8, resources: 9}
+messages:
+  CONNECT: [receive_window:u32, port:u16, host:ascii]
+  CONNECTED: [receive_window:u32]
+  DATA: [content:bytes]
+  WINDOW_UPDATE: [consumed:u64]
+  FIN: []
+  RESET: []
+  ERROR: [reason:u8]
+rules:
+  - Length counts payload bytes. Flags are zero. Each device-allocated connection_id is nonzero and unique within this CoC. Retire the CoC before ID reuse.
+  - The device sends CONNECT. The phone validates the ASCII DNS hostname (1..253 bytes) and TCP port 443, resolves on its selected network, verifies public unicast addresses and connects to a verified address on that network.
+  - CONNECTED admits DATA in both directions. Each DATA has 1..4096 bytes. Each receiver advertises a 16384-byte window. Count DATA payload only, independently per direction and connection.
+  - Send cumulative WINDOW_UPDATE after at least 4096 more bytes are consumed. Ignore duplicate and stale counts. Never exceed bytes sent or the available window.
+  - FIN closes the sender half after queued data. RESET cancels immediately. ERROR terminates a connection. Discard late traffic for retired connections.
+  - Closing the underlying CoC aborts all associated connections and wakes pending operations. Discard incomplete frames and close the channel on lost framing.
+  - The phone releases the idle CoC ten seconds after the last connection ends. A waiting file operation may release it earlier.

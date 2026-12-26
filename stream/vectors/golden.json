@@ -2,6 +2,8 @@
   "info": "01ef000300",
   "open_files": "0101",
   "open_diagnostics": "0102",
+  "network_info": "01ef000500",
+  "open_network": "0104",
   "accepted": "0001000102030405060708090a0b0c0d0e0f3412",
   "unsupported": "0101000000000000000000000000000000000000",
   "consumed": "34120000010000000000",

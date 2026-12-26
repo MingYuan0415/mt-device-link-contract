@@ -15,6 +15,9 @@
 发现 CoC 参数和报告接收进度。每次打开通道选择一种业务并获取持久绑定标识和通道标识。
 手机每读取 64 KiB 报告一次进度，设备将未读数据限制在 128 KiB 以内。[File v1](file/protocol.yaml)
 每条通道执行一次事务，通过字节计数、SHA-256 和持久化检查点支持校验与续传。
+[网络 v1](network/protocol.yaml) 复用多条访问公网域名 443 端口的 TCP 流。
+手机解析域名并建立连接，设备完成 TLS 握手及服务器验证。
+[网络向量](network/vectors/golden.json) 覆盖认证控制特征和数据帧。
 [Stream 向量](stream/vectors/golden.json)和[文件向量](file/vectors/golden.json)均覆盖无效输入。
 在当前目录运行以下命令分别校验各协议。
 
@@ -22,6 +25,7 @@
 python3 tooling/check.py --profile control
 python3 tooling/check.py --profile stream
 python3 tooling/check.py --profile file
+python3 tooling/check.py --profile network
 python3 -m unittest discover -s tests
 ```
 

@@ -3083,7 +3083,7 @@ def normalized_digest(protocol: dict[str, Any],
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Validate Device Link contract")
     parser.add_argument("--print-digest", action="store_true")
-    parser.add_argument("--profile", choices=("control", "stream", "file"), default="control")
+    parser.add_argument("--profile", choices=("control", "stream", "file", "network"), default="control")
     parser.add_argument("--protocol", type=Path)
     parser.add_argument("--vectors", type=Path)
     args = parser.parse_args(argv)

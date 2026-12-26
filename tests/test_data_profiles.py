@@ -10,7 +10,7 @@ class DataProfileTest(unittest.TestCase):
         return load_protocol(root / "protocol.yaml"), load_vectors(root / "vectors" / "golden.json")
 
     def test_valid_profiles_hash_their_own_vectors(self):
-        for profile in ("stream", "file"):
+        for profile in ("stream", "file", "network"):
             spec, vectors = self.load(profile)
             validate(profile, spec, vectors)
             before = normalized_digest(spec, vectors)
@@ -32,6 +32,9 @@ class DataProfileTest(unittest.TestCase):
             ("file", "messages", "checkpoint", ["offset:u32"]),
             ("file", "preparation", "checkpoint_offset", 262144),
             ("file", "length", "max", 8192),
+            ("network", "window", "initial_bytes", 65536),
+            ("network", "messages", "WINDOW_UPDATE", ["consumed:u32"]),
+            ("network", "control", "state_flags", {"available": 2, "metered": 1}),
         ]:
             with self.subTest(field=key):
                 spec, vectors = self.load(profile)
@@ -40,7 +43,9 @@ class DataProfileTest(unittest.TestCase):
                     validate(profile, spec, vectors)
 
     def test_modified_vectors_and_valid_negative_examples_are_rejected(self):
-        for profile, positive, negative in (("stream", "info", "invalid_info"), ("file", "data", "invalid")):
+        for profile, positive, negative in (("stream", "info", "invalid_info"),
+                                            ("file", "data", "invalid"),
+                                            ("network", "data", "invalid")):
             spec, vectors = self.load(profile)
             vectors[negative].append(vectors[positive])
             with self.assertRaises(ValueError):
