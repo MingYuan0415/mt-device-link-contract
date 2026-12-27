@@ -8,7 +8,7 @@ network_control_characteristic: 8f2a8c23-65f6-4f44-9c04-9c4c2f7b6a31
 security: bonded_authenticated_encrypted_le_sc_16_byte_key
 info: [version:u8, psm:u16, capabilities:u16]
 psm: {min: 128, max: 255}
-capabilities: {files: 1, diagnostics: 2, network: 4, concurrent_files_network: 8}
+capabilities: {files: 1, diagnostics: 2, network: 4, concurrent_files_network: 8, wallpaper: 16}
 purpose: {files: 1, diagnostics: 2, network: 4}
 open: [version:u8, purpose:u8]
 response: [status:u8, version:u8, binding_id:bytes16, stream_id:u16]

@@ -33,8 +33,8 @@ def _stream_examples(spec):
            downlink["consumed"] == ["stream_id:u16", "consumed_bytes:u64"] and
            downlink["transport"] == "authenticated_gatt_write_request", "invalid downstream window")
     _check(spec["psm"] == {"min": 128, "max": 255}, "invalid dynamic PSM range")
-    _check(spec["capabilities"] == {**spec["purpose"], "concurrent_files_network": 8},
-           "invalid capabilities")
+    _check(spec["capabilities"] == {**spec["purpose"], "concurrent_files_network": 8,
+                                    "wallpaper": 16}, "invalid capabilities")
     diagnostic = spec["diagnostics"]
     _check(diagnostic["modes"] == {"echo": 1, "upload": 2, "download": 3, "duplex": 4} and
            diagnostic["availability"] == "diagnostic_firmware_only" and
@@ -47,6 +47,7 @@ def _stream_examples(spec):
         "open_files": pack("BB", 1, spec["purpose"]["files"]),
         "open_diagnostics": pack("BB", 1, spec["purpose"]["diagnostics"]),
         "network_info": pack("<BHH", 1, 239, 5),
+        "wallpaper_info": pack("<BHH", 1, 239, 17),
         "open_network": pack("BB", 1, spec["purpose"]["network"]),
         "accepted": pack("BB", spec["status"]["ok"], 1) + bytes(range(16)) + pack("<H", 0x1234),
         "unsupported": pack("BB", spec["status"]["unsupported"], 1) + bytes(18),
@@ -69,10 +70,11 @@ def _file_examples(spec):
            "invalid preparation heartbeat")
     _check(spec["types"]["max_component_bytes"] == 255 and
            spec["types"]["max_relative_bytes"] == 1023, "unexpected filename limits")
-    operations = "LIST STAT PUT GET READY DATA CHECKPOINT FINISH COMPLETE CANCEL ERROR".split()
+    operations = ("LIST STAT PUT GET READY DATA CHECKPOINT FINISH COMPLETE CANCEL ERROR "
+                  "WALLPAPER_INFO WALLPAPER_PREPARE WALLPAPER_APPLY WALLPAPER_RESET").split()
     reasons = ("invalid unavailable busy stale not_found no_space io integrity denied "
                "too_large cancelled out_of_memory").split()
-    _check(spec["opcodes"] == dict(zip(operations, range(1, 12))), "invalid opcodes")
+    _check(spec["opcodes"] == dict(zip(operations, range(1, 16))), "invalid opcodes")
     _check(spec["errors"] == dict(zip(reasons, range(1, 13))), "invalid error codes")
     _check(spec["types"]["cursor"] == ["generation:u32", "revision:u32", "offset:u64", "pass:u8"]
            and spec["types"]["pass"] == {"end_or_first": 0, "directories": 1, "files": 2},
@@ -87,7 +89,15 @@ def _file_examples(spec):
         "ready": ["size:u64", "offset:u64", "digest:sha256", "prefix:sha256", "actual_path:path"],
         "data": ["content:bytes"], "checkpoint": ["offset:u64"], "finish": ["digest:sha256"],
         "complete": ["actual_path:path"], "cancel_request": ["id:id", "path:path"],
-        "cancel_response": [], "error": ["reason:u8"],
+        "cancel_response": [],
+        "wallpaper_info_request": [],
+        "wallpaper_info_response": ["width:u16", "height:u16", "active:u8", "sd_ready:u8",
+                                    "filename:path"],
+        "wallpaper_prepare_request": [], "wallpaper_prepare_response": ["generation:u32", "revision:u32"],
+        "wallpaper_apply_request": ["actual_path:path", "size:u64", "digest:sha256"],
+        "wallpaper_apply_response": [],
+        "wallpaper_reset_request": [], "wallpaper_reset_response": [],
+        "error": ["reason:u8"],
     }, "invalid file message layouts")
     _check(spec["types"]["transfer"] == [
         "id:id", "path:path", "generation:u32", "revision:u32", "resume:u8",
@@ -117,6 +127,16 @@ def _file_examples(spec):
         "complete": frame("COMPLETE", path),
         "cancel_request": frame("CANCEL", identity),
         "cancel_response": frame("CANCEL", b""),
+        "wallpaper_info_request": frame("WALLPAPER_INFO", b""),
+        "wallpaper_info_response": frame("WALLPAPER_INFO",
+                                         pack("<HHBB", 368, 448, 1, 1) + _encoded_path("测.jpg")),
+        "wallpaper_prepare_request": frame("WALLPAPER_PREPARE", b""),
+        "wallpaper_prepare_response": frame("WALLPAPER_PREPARE", pack("<II", 2, 5)),
+        "wallpaper_apply_request": frame("WALLPAPER_APPLY",
+                                         _encoded_path("DCIM/测.jpg") + pack("<Q", 3) + digest),
+        "wallpaper_apply_response": frame("WALLPAPER_APPLY", b""),
+        "wallpaper_reset_request": frame("WALLPAPER_RESET", b""),
+        "wallpaper_reset_response": frame("WALLPAPER_RESET", b""),
         "error_stale": frame("ERROR", bytes([spec["errors"]["stale"]])),
     }
 

@@ -31,6 +31,10 @@ opcodes:
   COMPLETE: 9
   CANCEL: 10
   ERROR: 11
+  WALLPAPER_INFO: 12
+  WALLPAPER_PREPARE: 13
+  WALLPAPER_APPLY: 14
+  WALLPAPER_RESET: 15
 messages:
   list_request: [path:path, cursor:cursor]
   list_response: [next:cursor, total:u64, free:u64, count:u8]
@@ -45,6 +49,14 @@ messages:
   complete: [actual_path:path]
   cancel_request: [id:id, path:path]
   cancel_response: []
+  wallpaper_info_request: []
+  wallpaper_info_response: [width:u16, height:u16, active:u8, sd_ready:u8, filename:path]
+  wallpaper_prepare_request: []
+  wallpaper_prepare_response: [generation:u32, revision:u32]
+  wallpaper_apply_request: [actual_path:path, size:u64, digest:sha256]
+  wallpaper_apply_response: []
+  wallpaper_reset_request: []
+  wallpaper_reset_response: []
   error: [reason:u8]
 errors:
   invalid: 1
@@ -61,7 +73,7 @@ errors:
   out_of_memory: 12
 rules:
   - First LIST uses a zero cursor. Each LIST response includes the current generation and revision even on its last page, followed by count STAT responses. A zero total means capacity unavailable. Unknown mtime is zero.
-  - Initial PUT and GET carry the generation and revision from LIST. PUT supplies source size and SHA-256, GET supplies selected file size and 32 zero digest bytes. Both start with zero offset and empty-prefix SHA-256.
+  - Initial PUT and GET carry the generation and revision from LIST; a regular PUT may use WALLPAPER_PREPARE in lieu of LIST. PUT supplies source size and SHA-256, GET supplies selected file size and 32 zero digest bytes. Both start with zero offset and empty-prefix SHA-256.
   - Resume PUT repeats its source identity. The receiver returns its verified durable offset and prefix digest in READY. A lost READY can be retried with the same ID. A committed PUT returns COMPLETE directly. Keep existing names by adding " (n)" before the extension.
   - Resume GET supplies size, digest, saved offset and prefix digest. The source verifies them and returns READY. A reconnect validates the binding and content again independently of boot-scoped mount generation.
   - Reserve CHECKPOINT(0) for preparation. While actively hashing a file or prefix, send it every 15 seconds to keep the stream alive. The device may send it before READY or a recovered COMPLETE. The phone may send it after PUT READY before DATA or FINISH. It neither advances the durable offset nor acknowledges DATA.
@@ -69,4 +81,8 @@ rules:
   - The sender sends FINISH with the full digest. The receiver verifies length, advertised and actual digest, commits and replies COMPLETE. The phone publishes downloads under Download/MicroTech after validation. Download COMPLETE echoes the device path.
   - An interrupted stream preserves receiver progress. Pause closes the stream. Before releasing a valid volume the receiver syncs complete DATA frames, so READY can also start between periodic checkpoints. The next checkpoint is still aligned to the start of the file.
   - To cancel a PUT, close and issue a fresh CANCEL with the original ID and requested path. Reply with empty CANCEL for an absent or removed partial, or COMPLETE if already committed. GET cancellation removes phone staging.
+  - WALLPAPER_INFO reports the display width and height, active and sd_ready flags, and the saved bare filename. Flags are 0 or 1. Active means the photo clock is selected; filename may be empty for the built-in image and SD is optional.
+  - WALLPAPER_PREPARE ensures the fixed DCIM folder exists and returns generation and revision for a regular PUT in lieu of LIST.
+  - WALLPAPER_APPLY accepts a full COMPLETE path strictly DCIM/<single filename>. The file must have the exact display dimensions, be baseline JPEG or PNG, and be at most 4 MiB. Verify length and SHA-256 and decode before persisting and selecting the photo clock; CHECKPOINT(0) may arrive during hashing.
+  - WALLPAPER_RESET selects the photo clock with the built-in image without requiring a card. WALLPAPER_APPLY and WALLPAPER_RESET return an empty payload on success, are idempotent and never delete files. Wallpaper errors use the existing reasons.
   - ERROR terminates the transaction. Check sizes and flags before allocating, and reject truncated or trailing fields. File operations are scoped to the SD volume.
